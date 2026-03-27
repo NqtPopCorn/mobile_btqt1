@@ -42,28 +42,10 @@
             android:orientation="horizontal"
             android:gravity="center_vertical"
             android:layout_marginBottom="8dp">
-            <TextView android:layout_width="100dp" android:layout_height="wrap_content" android:text="Loại vàng:" android:textStyle="bold"/>
-            <Spinner android:id="@+id/spinnerGoldType" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:layout_marginBottom="8dp">
             <TextView android:layout_width="100dp" android:layout_height="wrap_content" android:text="Đơn vị:" android:textStyle="bold"/>
             <Spinner android:id="@+id/spinnerUnit" android:layout_width="match_parent" android:layout_height="wrap_content" />
         </LinearLayout>
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-            <TextView android:layout_width="100dp" android:layout_height="wrap_content" android:text="Quy đổi ra:" android:textStyle="bold"/>
-            <Spinner android:id="@+id/spinnerCurrency" android:layout_width="match_parent" android:layout_height="wrap_content" />
-        </LinearLayout>
     </LinearLayout>
 
     <Button

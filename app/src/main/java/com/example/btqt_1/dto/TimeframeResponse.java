@@ -1,4 +1,4 @@
-package com.example.btqt_1.model;
+package com.example.btqt_1.dto;
 
 import com.google.gson.annotations.SerializedName;
 import java.util.Map;
