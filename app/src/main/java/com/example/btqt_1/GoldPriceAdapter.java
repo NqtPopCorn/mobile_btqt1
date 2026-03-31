@@ -24,7 +24,7 @@ public class GoldPriceAdapter extends RecyclerView.Adapter<GoldPriceAdapter.Gold
     @Override
     public GoldPriceViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext())
-                .inflate(R.layout.item_gold_price, parent, false);
+            .inflate(R.layout.item_gold_price, parent, false);
         return new GoldPriceViewHolder(view);
     }
 
