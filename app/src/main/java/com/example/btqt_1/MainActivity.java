@@ -17,6 +17,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import android.graphics.Typeface;
 
 import com.example.btqt_1.model.MetalPriceApiModel;
 import com.github.mikephil.charting.charts.LineChart;
@@ -44,7 +45,8 @@ public class MainActivity extends AppCompatActivity {
     private static final double DEFAULT_SEED_BASE_PRICE = 95_000_000d;
 
     private TextView tvCurrentPrice, tvResultVnd, tvHistoryPageInfo;
-    private EditText edtGoldAmount;
+    private TextView tvInitialCost, tvProfitLoss, tvProfitPercent;
+    private EditText edtGoldAmount, edtBuyPrice;
     private Spinner spinnerType, spinnerUnit;
     private Button btnConvert, btnPrevHistory, btnNextHistory;
 
@@ -80,7 +82,11 @@ public class MainActivity extends AppCompatActivity {
 
         tvCurrentPrice = findViewById(R.id.tvCurrentPrice);
         edtGoldAmount = findViewById(R.id.edtGoldAmount);
+        edtBuyPrice = findViewById(R.id.edtBuyPrice);
         tvResultVnd = findViewById(R.id.tvResultVnd);
+        tvInitialCost = findViewById(R.id.tvInitialCost);
+        tvProfitLoss = findViewById(R.id.tvProfitLoss);
+        tvProfitPercent = findViewById(R.id.tvProfitPercent);
         spinnerType = findViewById(R.id.spinnerType);
         spinnerUnit = findViewById(R.id.spinnerUnit);
         btnConvert = findViewById(R.id.btnConvert);
@@ -119,7 +125,20 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
-                onInputChange(s.toString());
+                onInputChange();
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
+
+        edtBuyPrice.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                updateProfitLossSection();
             }
 
             @Override
@@ -246,7 +265,7 @@ public class MainActivity extends AppCompatActivity {
         baseGoldToVndRate = latestItem.getBasePriceVndPerOunce();
 
         updateCurrentPriceUI();
-        onInputChange(edtGoldAmount.getText().toString());
+        onInputChange();
         updateDashboard();
     }
 
@@ -278,7 +297,7 @@ public class MainActivity extends AppCompatActivity {
         selectedUnit = spinnerUnit.getSelectedItem().toString();
 
         updateCurrentPriceUI();
-        onInputChange(edtGoldAmount.getText().toString());
+        onInputChange();
         updateDashboard();
         loadChartFromLocal();
     }
@@ -298,11 +317,12 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void onInputChange() {
+        String amountStr = edtGoldAmount.getText().toString().trim();
 
-
-    private void onInputChange(String amountStr) {
         if (amountStr.isEmpty() || baseGoldToVndRate == 0) {
             tvResultVnd.setText("0 VND");
+            resetProfitLossSection();
             return;
         }
 
@@ -310,14 +330,75 @@ public class MainActivity extends AppCompatActivity {
             double amountInput = Double.parseDouble(amountStr);
             double resultVnd = calculateResultVnd(amountInput);
             tvResultVnd.setText(formatVnd.format(resultVnd) + " VND");
+            updateProfitLossSection();
         } catch (NumberFormatException e) {
             tvResultVnd.setText("Lỗi định dạng");
+            resetProfitLossSection();
         }
     }
 
     private double calculateResultVnd(double amountInput) {
         double amountInOunces = amountInput * getUnitToOunceMultiplier();
         return amountInOunces * baseGoldToVndRate * getTypeMultiplier();
+    }
+
+    private void resetProfitLossSection() {
+        tvInitialCost.setText("Vốn ban đầu: --");
+        tvProfitLoss.setText("Lãi/Lỗ: --");
+        tvProfitPercent.setText("Tỷ suất: --");
+
+        tvProfitLoss.setTextColor(Color.parseColor("#444444"));
+        tvProfitPercent.setTextColor(Color.parseColor("#444444"));
+        tvProfitLoss.setTypeface(null, Typeface.BOLD);
+    }
+
+    private void updateProfitLossSection() {
+        String amountStr = edtGoldAmount.getText().toString().trim();
+        String buyPriceStr = edtBuyPrice.getText().toString().trim();
+
+        if (amountStr.isEmpty() || buyPriceStr.isEmpty() || baseGoldToVndRate == 0) {
+            resetProfitLossSection();
+            return;
+        }
+
+        try {
+            double amountInput = Double.parseDouble(amountStr);
+            double buyPricePerUnit = Double.parseDouble(buyPriceStr);
+
+            if (amountInput <= 0 || buyPricePerUnit <= 0) {
+                resetProfitLossSection();
+                return;
+            }
+
+            double currentValue = calculateResultVnd(amountInput);
+            double initialCost = amountInput * buyPricePerUnit;
+            double profitLossValue = currentValue - initialCost;
+            double profitPercent = (profitLossValue / initialCost) * 100.0;
+
+            tvInitialCost.setText("Vốn ban đầu: " + formatVnd.format(initialCost) + " VND");
+
+            String profitPrefix = profitLossValue >= 0 ? "+" : "";
+            String percentPrefix = profitPercent >= 0 ? "+" : "";
+
+            tvProfitLoss.setText("Lãi/Lỗ: " + profitPrefix + formatVnd.format(profitLossValue) + " VND");
+            tvProfitPercent.setText("Tỷ suất: " + percentPrefix + String.format(Locale.US, "%.2f", profitPercent) + "%");
+
+            if (profitLossValue > 0) {
+                tvProfitLoss.setTextColor(Color.parseColor("#2E7D32"));
+                tvProfitPercent.setTextColor(Color.parseColor("#2E7D32"));
+            } else if (profitLossValue < 0) {
+                tvProfitLoss.setTextColor(Color.parseColor("#C62828"));
+                tvProfitPercent.setTextColor(Color.parseColor("#C62828"));
+            } else {
+                tvProfitLoss.setTextColor(Color.parseColor("#444444"));
+                tvProfitPercent.setTextColor(Color.parseColor("#444444"));
+            }
+
+            tvProfitLoss.setTypeface(null, Typeface.BOLD);
+
+        } catch (NumberFormatException e) {
+            resetProfitLossSection();
+        }
     }
 
     private void saveCurrentCalculationToHistory() {
@@ -341,6 +422,7 @@ public class MainActivity extends AppCompatActivity {
 
             double resultVnd = calculateResultVnd(amountInput);
             tvResultVnd.setText(formatVnd.format(resultVnd) + " VND");
+            updateProfitLossSection(); 
 
             dbHelper.insertConversionHistory(
                 getCurrentDateTimeString(),

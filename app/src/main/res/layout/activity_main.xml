@@ -27,6 +27,14 @@
             android:hint="Nhập số lượng"
             android:inputType="numberDecimal" />
 
+        <EditText
+            android:id="@+id/edtBuyPrice"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Nhập giá mua ban đầu / 1 đơn vị (VND)"
+            android:inputType="numberDecimal" />
+
         <LinearLayout
             android:id="@+id/layoutOptions"
             android:layout_width="match_parent"
@@ -91,6 +99,44 @@
             android:textColor="#FFB300"
             android:textSize="22sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvProfitLossTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:text="MÔ PHỎNG LÃI / LỖ"
+            android:textColor="@android:color/black"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvInitialCost"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="Vốn ban đầu: --"
+            android:textColor="#444444"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tvProfitLoss"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Lãi/Lỗ: --"
+            android:textColor="#444444"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvProfitPercent"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Tỷ suất: --"
+            android:textColor="#444444"
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvDashboardTitle"
