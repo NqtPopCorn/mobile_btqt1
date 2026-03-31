@@ -34,240 +34,258 @@ import com.github.mikephil.charting.formatter.ValueFormatter;
 
 public class MainActivity extends AppCompatActivity {
 
-  private TextView tvCurrentPrice, tvResultVnd;
-  private EditText edtGoldAmount;
-  private Spinner spinnerUnit;
+    private TextView tvCurrentPrice, tvResultVnd;
+    private EditText edtGoldAmount;
+    private Spinner spinnerType, spinnerUnit;
 
-  // Tỷ giá gốc từ API (Vàng Thế Giới)
-  private double baseGoldToVndRate = 0.0;
+    // Tỷ giá gốc từ API (Vàng Thế Giới)
+    private double baseGoldToVndRate = 0.0;
 
-  // Các lựa chọn hiện tại
-//  private String selectedCurrency = "VND";
-  private String selectedType = "Vàng Thế Giới";
-  private String selectedUnit = "Ounce";
+    // Các lựa chọn hiện tại
+    //  private String selectedCurrency = "VND";
+    private String selectedType = "Vàng 24K";
+    private String selectedUnit = "Ounce";
+    private DecimalFormat formatVnd = new DecimalFormat("#,###");
+    private LineChart lineChart;
+    private TreeMap<String, Map<String, Double>> historicalData = new TreeMap<>();
+    private ArrayList<String> xAxisDates = new ArrayList<>();
+    private final String API_KEY  = "91f5c2ff0862934e4c203e3b277c8f6f";
+    private MetalPriceApiModel apiModel;
 
-  private DecimalFormat formatVnd = new DecimalFormat("#,###");
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
 
-  private LineChart lineChart;
-  private TreeMap<String, Map<String, Double>> historicalData = new TreeMap<>();
-  private ArrayList<String> xAxisDates = new ArrayList<>();
-  private final String API_KEY  = "91f5c2ff0862934e4c203e3b277c8f6f";
-  private MetalPriceApiModel apiModel;
+        tvCurrentPrice = findViewById(R.id.tvCurrentPrice);
+        edtGoldAmount = findViewById(R.id.edtGoldAmount);
+        tvResultVnd = findViewById(R.id.tvResultVnd);
 
-  @Override
-  protected void onCreate(Bundle savedInstanceState) {
-    super.onCreate(savedInstanceState);
-    setContentView(R.layout.activity_main);
+        spinnerType = findViewById(R.id.spinnerType);
+        spinnerUnit = findViewById(R.id.spinnerUnit);
+        lineChart = findViewById(R.id.lineChart);
 
-    tvCurrentPrice = findViewById(R.id.tvCurrentPrice);
-    edtGoldAmount = findViewById(R.id.edtGoldAmount);
-    tvResultVnd = findViewById(R.id.tvResultVnd);
+        apiModel = new MetalPriceApiModel();
 
-    spinnerUnit = findViewById(R.id.spinnerUnit);
+        setupSpinners();
+        setupChartUI();
+        setupInputListener();
 
-    apiModel = new MetalPriceApiModel();
-
-    setupSpinners();
-    fetchLatestGoldPrice();
-    edtGoldAmount.addTextChangedListener(new TextWatcher() {
-      @Override
-      public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-      @Override
-      public void onTextChanged(CharSequence s, int start, int before, int count) {
-        onInputChange(s.toString());
-      }
-      @Override
-      public void afterTextChanged(Editable s) {}
-    });
-
-    lineChart = findViewById(R.id.lineChart); // Ánh xạ view
-
-    setupSpinners();
-    setupChartUI();
-    fetchLatestGoldPrice();
-    fetchHistoricalData();
-  }
-
-  private void setupSpinners() {
-    // Cài đặt Adapter cho từng Spinner
-    String[] units = {"Ounce", "Lượng (Cây)", "Gram"};
-
-    spinnerUnit.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, units));
-
-    // Hàm chung xử lý sự kiện khi chọn bất kỳ Spinner nào
-    AdapterView.OnItemSelectedListener spinnerListener = new AdapterView.OnItemSelectedListener() {
-      @Override
-      public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-        onUnitSelect();
-      }
-      @Override
-      public void onNothingSelected(AdapterView<?> parent) {}
-    };
-
-    spinnerUnit.setOnItemSelectedListener(spinnerListener);
-  }
-
-  private void setupChartUI() {
-    Description description = new Description();
-    description.setText("Biến động 5 ngày"); // Đổi thành 5 ngày
-    lineChart.setDescription(description);
-
-    lineChart.setDrawGridBackground(false);
-    lineChart.setTouchEnabled(true);
-    lineChart.setDragEnabled(true);
-    lineChart.setScaleEnabled(true);
-
-    XAxis xAxis = lineChart.getXAxis();
-    xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
-    xAxis.setDrawGridLines(false);
-    xAxis.setGranularity(1f);
-
-    lineChart.getAxisRight().setEnabled(false);
-  }
-
-  private void onUnitSelect() {
-    selectedUnit = spinnerUnit.getSelectedItem().toString();
-
-    updateCurrentPriceUI();
-    onInputChange(edtGoldAmount.getText().toString());
-
-    // VẼ LẠI BIỂU ĐỒ
-    updateChart();
-  }
-
-  private void onInputChange(String amountStr) {
-    if (amountStr.isEmpty() || baseGoldToVndRate == 0) {
-      tvResultVnd.setText("0 VND");
-      return;
+        fetchLatestGoldPrice();
+        fetchHistoricalData();
     }
 
-    try {
-      double amountInput = Double.parseDouble(amountStr);
-      double amountInOunces = amountInput * getUnitToOunceMultiplier();
-      double resultVnd = amountInOunces * baseGoldToVndRate;
+    private void setupInputListener() {
+        edtGoldAmount.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
 
-      tvResultVnd.setText(formatVnd.format(resultVnd) + " VND");
-    } catch (NumberFormatException e) {
-      tvResultVnd.setText("Lỗi định dạng");
-    }
-  }
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                onInputChange(s.toString());
+            }
 
-  private void updateCurrentPriceUI() {
-    if (baseGoldToVndRate == 0) return;
-    double pricePerUnitVnd = baseGoldToVndRate * getUnitToOunceMultiplier();
-    tvCurrentPrice.setText(
-            "Giá (" + selectedType + "): "
-                    + formatVnd.format(pricePerUnitVnd)
-                    + " VND/" + selectedUnit
-    );
-  }
-
-  private void updateChart() {
-    if (historicalData.isEmpty()) return;
-
-    ArrayList<Entry> entries = new ArrayList<>();
-    xAxisDates.clear();
-
-    int index = 0;
-
-    SimpleDateFormat sdfInput = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA);
-    SimpleDateFormat sdfOutput = new SimpleDateFormat("dd/MM", Locale.CHINA);
-
-    for (Map.Entry<String, Map<String, Double>> dayEntry : historicalData.entrySet()) {
-
-      String dateStr = dayEntry.getKey();
-      Map<String, Double> rates = dayEntry.getValue();
-
-      try {
-        Date date = sdfInput.parse(dateStr);
-        xAxisDates.add(sdfOutput.format(date));
-      } catch (Exception e) {
-        xAxisDates.add(dateStr);
-      }
-
-      if (rates.containsKey("XAU")) {
-        double xauRate = rates.get("XAU");
-        double priceVnd = 1 / xauRate;
-        double finalPrice = priceVnd  * getUnitToOunceMultiplier();
-
-        entries.add(new Entry(index, (float) finalPrice));
-        index++;
-      }
+            @Override
+            public void afterTextChanged(Editable s) {}
+        });
     }
 
-    XAxis xAxis = lineChart.getXAxis();
-    xAxis.setValueFormatter(new ValueFormatter() {
-      @Override
-      public String getFormattedValue(float value) {
-        int i = (int) value;
-        return (i >= 0 && i < xAxisDates.size()) ? xAxisDates.get(i) : "";
-      }
-    });
+    private void setupSpinners() {
+        String[] types = {"Vàng 24K", "Vàng 18K", "Vàng nhẫn", "PNJ", "SJC"};
+        String[] units = {"Ounce", "Lượng (Cây)", "Gram"};
 
-    LineDataSet dataSet = new LineDataSet(entries, "Lịch sử giá (VND/"+selectedUnit+")");
-    dataSet.setColor(Color.parseColor("#6A529D"));
-    dataSet.setCircleColor(Color.parseColor("#FFB300"));
-    dataSet.setLineWidth(2f);
-    dataSet.setCircleRadius(4f);
-    dataSet.setDrawValues(false);
-    dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+        spinnerType.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, types));
+        spinnerUnit.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, units));
 
-    lineChart.setData(new LineData(dataSet));
-    lineChart.getDescription().setText("Giá 5 ngày qua (" + selectedType + ")");
-    lineChart.animateX(800);
-    lineChart.invalidate();
-  }
+        AdapterView.OnItemSelectedListener spinnerListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                onSelectionChange();
+            }
 
-  private void fetchHistoricalData() {
-    SimpleDateFormat sdfApi = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-    Calendar calendar = Calendar.getInstance();
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
 
-    String endDate = sdfApi.format(calendar.getTime());
-    calendar.add(Calendar.DAY_OF_YEAR, -4);
-    String startDate = sdfApi.format(calendar.getTime());
+        spinnerType.setOnItemSelectedListener(spinnerListener);
+        spinnerUnit.setOnItemSelectedListener(spinnerListener);
+    }
 
-    apiModel.fetchHistorical(API_KEY, startDate, endDate,
-            new MetalPriceApiModel.HistoricalCallback() {
-              @Override
-              public void onSuccess(Map<String, Map<String, Double>> data) {
-                historicalData.clear();
-                historicalData.putAll(data);
-                updateChart();
-              }
+    private void setupChartUI() {
+        Description description = new Description();
+        description.setText("Biến động 7 ngày");
+        lineChart.setDescription(description);
 
-              @Override
-              public void onError(Throwable t) {
-                Toast.makeText(MainActivity.this,
-                        "Lỗi tải dữ liệu biểu đồ",
-                        Toast.LENGTH_SHORT).show();
-              }
-            });
-  }
+        lineChart.setDrawGridBackground(false);
+        lineChart.setTouchEnabled(true);
+        lineChart.setDragEnabled(true);
+        lineChart.setScaleEnabled(true);
 
-  private void fetchLatestGoldPrice() {
-    apiModel.fetchLatestGoldPrice(API_KEY, new MetalPriceApiModel.LatestPriceCallback() {
-      @Override
-      public void onSuccess(double goldToVnd) {
-        baseGoldToVndRate = goldToVnd;
+        XAxis xAxis = lineChart.getXAxis();
+        xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
+        xAxis.setDrawGridLines(false);
+        xAxis.setGranularity(1f);
+
+        lineChart.getAxisRight().setEnabled(false);
+    }
+
+    private void onSelectionChange() {
+        selectedType = spinnerType.getSelectedItem().toString();
+        selectedUnit = spinnerUnit.getSelectedItem().toString();
 
         updateCurrentPriceUI();
         onInputChange(edtGoldAmount.getText().toString());
-      }
-
-      @Override
-      public void onError(Throwable t) {
-        Toast.makeText(MainActivity.this, "Lỗi mạng!", Toast.LENGTH_SHORT).show();
-      }
-    });
-  }
-
-  private double getUnitToOunceMultiplier() {
-    // gia tri it thay doi -> khong can fetch
-    switch (selectedUnit) {
-      case "Lượng (Cây)": return 1.20565; // 1 Lượng = 1.20565 Ounce
-      case "Gram": return 1.0 / 31.1035;  // 1 Ounce = 31.1035 Gram
-      default: return 1.0; // Ounce
+        updateChart();
     }
-  }
 
+    private double getTypeMultiplier() {
+        switch (selectedType) {
+            case "Vàng 18K":
+                return 0.75;
+            case "Vàng nhẫn":
+                return 1.01;
+            case "PNJ":
+                return 1.03;
+            case "SJC":
+                return 1.08;
+            default:
+                return 1.0; // Vàng 24K
+        }
+    }
+
+    private void onInputChange(String amountStr) {
+        if (amountStr.isEmpty() || baseGoldToVndRate == 0) {
+            tvResultVnd.setText("0 VND");
+            return;
+        }
+
+        try {
+            double amountInput = Double.parseDouble(amountStr);
+            double amountInOunces = amountInput * getUnitToOunceMultiplier();
+            double resultVnd = amountInOunces * baseGoldToVndRate * getTypeMultiplier();
+
+            tvResultVnd.setText(formatVnd.format(resultVnd) + " VND");
+        } catch (NumberFormatException e) {
+            tvResultVnd.setText("Lỗi định dạng");
+        }
+    }
+
+    private void updateCurrentPriceUI() {
+        if (baseGoldToVndRate == 0) return;
+
+        double pricePerUnitVnd = baseGoldToVndRate
+            * getUnitToOunceMultiplier()
+            * getTypeMultiplier();
+
+        tvCurrentPrice.setText(
+            "Giá (" + selectedType + "): "
+                    + formatVnd.format(pricePerUnitVnd)
+                    + " VND/" + selectedUnit
+        );
+    }
+
+    private void updateChart() {
+        if (historicalData.isEmpty()) return;
+
+        ArrayList<Entry> entries = new ArrayList<>();
+        xAxisDates.clear();
+
+        int index = 0;
+
+        SimpleDateFormat sdfInput = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA);
+        SimpleDateFormat sdfOutput = new SimpleDateFormat("dd/MM", Locale.CHINA);
+
+        for (Map.Entry<String, Map<String, Double>> dayEntry : historicalData.entrySet()) {
+            String dateStr = dayEntry.getKey();
+            Map<String, Double> rates = dayEntry.getValue();
+
+            try {
+                Date date = sdfInput.parse(dateStr);
+                xAxisDates.add(sdfOutput.format(date));
+            } catch (Exception e) {
+                xAxisDates.add(dateStr);
+            }
+            if (rates.containsKey("XAU")) {
+                double xauRate = rates.get("XAU");
+                double priceVnd = 1 / xauRate;
+                double finalPrice = priceVnd * getUnitToOunceMultiplier() * getTypeMultiplier();
+
+                entries.add(new Entry(index, (float) finalPrice));
+                index++;
+            }
+        }
+
+        XAxis xAxis = lineChart.getXAxis();
+        xAxis.setValueFormatter(new ValueFormatter() {
+            @Override
+            public String getFormattedValue(float value) {
+                int i = (int) value;
+                return (i >= 0 && i < xAxisDates.size()) ? xAxisDates.get(i) : "";
+            }
+        });
+
+        LineDataSet dataSet = new LineDataSet(entries, "Lịch sử giá " + selectedType + " (VND/" + selectedUnit + ")");
+        dataSet.setColor(Color.parseColor("#6A529D"));
+        dataSet.setCircleColor(Color.parseColor("#FFB300"));
+        dataSet.setLineWidth(2f);
+        dataSet.setCircleRadius(4f);
+        dataSet.setDrawValues(false);
+        dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
+
+        lineChart.setData(new LineData(dataSet));
+        lineChart.getDescription().setText("Giá 7 ngày qua (" + selectedType + ")");
+        lineChart.animateX(800);
+        lineChart.invalidate();
+    }
+    private void fetchHistoricalData() {
+        SimpleDateFormat sdfApi = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        Calendar calendar = Calendar.getInstance();
+
+        String endDate = sdfApi.format(calendar.getTime());
+        calendar.add(Calendar.DAY_OF_YEAR, -6);
+        String startDate = sdfApi.format(calendar.getTime());
+
+        apiModel.fetchHistorical(API_KEY, startDate, endDate,
+            new MetalPriceApiModel.HistoricalCallback() {
+                @Override
+                public void onSuccess(Map<String, Map<String, Double>> data) {
+                    historicalData.clear();
+                    historicalData.putAll(data);
+                    updateChart();
+                }
+
+                @Override
+                public void onError(Throwable t) {
+                    Toast.makeText(MainActivity.this,
+                            "Lỗi tải dữ liệu biểu đồ",
+                            Toast.LENGTH_SHORT).show();
+                }
+            });
+    }
+
+    private void fetchLatestGoldPrice() {
+        apiModel.fetchLatestGoldPrice(API_KEY, new MetalPriceApiModel.LatestPriceCallback() {
+            @Override
+            public void onSuccess(double goldToVnd) {
+                baseGoldToVndRate = goldToVnd;
+
+                updateCurrentPriceUI();
+                onInputChange(edtGoldAmount.getText().toString());
+            }
+
+            @Override
+            public void onError(Throwable t) {
+                Toast.makeText(MainActivity.this, "Lỗi mạng!", Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private double getUnitToOunceMultiplier() {
+        // gia tri it thay doi -> khong can fetch
+        switch (selectedUnit) {
+            case "Lượng (Cây)": return 1.20565; // 1 Lượng = 1.20565 Ounce
+            case "Gram": return 1.0 / 31.1035;  // 1 Ounce = 31.1035 Gram
+            default: return 1.0; // Ounce
+        }
+    }
 }
