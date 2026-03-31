@@ -11,6 +11,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.text.DecimalFormat;
 import java.util.List;
 
+/**
+ * Adapter hiển thị lịch sử những lần người dùng đã quy đổi vàng.
+ */
 public class ConversionHistoryAdapter extends RecyclerView.Adapter<ConversionHistoryAdapter.HistoryViewHolder> {
 
     private final List<ConversionHistoryItem> items;
@@ -35,8 +38,12 @@ public class ConversionHistoryAdapter extends RecyclerView.Adapter<ConversionHis
 
         holder.tvHistoryType.setText(item.getGoldType());
         holder.tvHistoryTime.setText(item.getCreatedAt());
-        holder.tvHistoryAmount.setText("Số lượng: " + formatNumber.format(item.getAmount()) + " " + item.getUnit());
-        holder.tvHistoryResult.setText("Quy đổi: " + formatVnd.format(item.getResultVnd()) + " VND");
+        holder.tvHistoryAmount.setText(
+                "Số lượng: " + formatNumber.format(item.getAmount()) + " " + item.getUnit()
+        );
+        holder.tvHistoryResult.setText(
+                "Quy đổi: " + formatVnd.format(item.getResultVnd()) + " VND"
+        );
     }
 
     @Override
@@ -44,8 +51,12 @@ public class ConversionHistoryAdapter extends RecyclerView.Adapter<ConversionHis
         return items.size();
     }
 
+    /** ViewHolder giữ reference tới các TextView của 1 item lịch sử. */
     static class HistoryViewHolder extends RecyclerView.ViewHolder {
-        TextView tvHistoryType, tvHistoryTime, tvHistoryAmount, tvHistoryResult;
+        TextView tvHistoryType;
+        TextView tvHistoryTime;
+        TextView tvHistoryAmount;
+        TextView tvHistoryResult;
 
         public HistoryViewHolder(@NonNull View itemView) {
             super(itemView);

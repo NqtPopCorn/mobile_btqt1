@@ -1,5 +1,9 @@
 package com.example.btqt_1;
 
+/**
+ * Model đại diện cho giá vàng cơ sở của một ngày.
+ * Giá được lưu theo đơn vị VND / ounce.
+ */
 public class GoldHistoryItem {
     private final String date;
     private final double basePriceVndPerOunce;

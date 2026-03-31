@@ -1,8 +1,12 @@
 package com.example.btqt_1.dto;
 
 import com.google.gson.annotations.SerializedName;
+
 import java.util.Map;
 
+/**
+ * DTO ánh xạ JSON từ endpoint latest của MetalPriceAPI.
+ */
 public class MetalPriceResponse {
 
     @SerializedName("success")

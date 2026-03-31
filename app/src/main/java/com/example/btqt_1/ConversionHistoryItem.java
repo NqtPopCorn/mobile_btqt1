@@ -1,5 +1,6 @@
 package com.example.btqt_1;
 
+/** Model đại diện cho 1 bản ghi lịch sử tra cứu. */
 public class ConversionHistoryItem {
     private final long id;
     private final String createdAt;

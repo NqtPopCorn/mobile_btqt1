@@ -11,6 +11,10 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.text.DecimalFormat;
 import java.util.List;
 
+/**
+ * Adapter hiển thị danh sách giá vàng trên dashboard.
+ * Mỗi item gồm: tên vàng, đơn vị, giá mua vào và giá bán ra.
+ */
 public class GoldPriceAdapter extends RecyclerView.Adapter<GoldPriceAdapter.GoldPriceViewHolder> {
 
     private final List<GoldPriceItem> items;
@@ -24,7 +28,7 @@ public class GoldPriceAdapter extends RecyclerView.Adapter<GoldPriceAdapter.Gold
     @Override
     public GoldPriceViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext())
-            .inflate(R.layout.item_gold_price, parent, false);
+                .inflate(R.layout.item_gold_price, parent, false);
         return new GoldPriceViewHolder(view);
     }
 
@@ -43,8 +47,12 @@ public class GoldPriceAdapter extends RecyclerView.Adapter<GoldPriceAdapter.Gold
         return items.size();
     }
 
+    /** ViewHolder giữ reference tới các TextView của 1 item dashboard. */
     static class GoldPriceViewHolder extends RecyclerView.ViewHolder {
-        TextView tvGoldName, tvGoldUnit, tvBuyPrice, tvSellPrice;
+        TextView tvGoldName;
+        TextView tvGoldUnit;
+        TextView tvBuyPrice;
+        TextView tvSellPrice;
 
         public GoldPriceViewHolder(@NonNull View itemView) {
             super(itemView);

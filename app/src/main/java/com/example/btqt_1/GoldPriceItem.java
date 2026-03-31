@@ -1,5 +1,6 @@
 package com.example.btqt_1;
 
+/** Model đại diện cho 1 dòng trong bảng giá trực tuyến. */
 public class GoldPriceItem {
     private final String name;
     private final double buyPrice;
