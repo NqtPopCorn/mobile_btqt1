@@ -40,67 +40,88 @@ public class MetalPriceApiModel {
   // API: Latest price
   // =============================
 
-  public void fetchLatestGoldPrice(String apiKey, LatestPriceCallback callback) {
-    apiService.getLatestPrices(apiKey, "VND", "XAU")
-            .enqueue(new Callback<MetalPriceResponse>() {
-              @Override
-              public void onResponse(@NonNull Call<MetalPriceResponse> call,
-                                     @NonNull Response<MetalPriceResponse> response) {
-//                lastedPriceResponse = response.body();
-                if (response.isSuccessful() && response.body() != null) {
-                  Map<String, Double> rates = response.body().getRates();
+    public void fetchLatestGoldPrice(String apiKey, LatestPriceCallback callback) {
+        apiService.getLatestPrices(apiKey, "VND", "XAU")
+                .enqueue(new Callback<MetalPriceResponse>() {
+                    @Override
+                    public void onResponse(@NonNull Call<MetalPriceResponse> call,
+                                           @NonNull Response<MetalPriceResponse> response) {
 
-                  if (rates.containsKey("XAU")) {
-                    double xauRate = rates.get("XAU");
+                        if (response.body() != null) {
+                            MetalPriceResponse body = response.body();
 
-                    // Giá 1 ounce vàng theo VND
-                    double goldToVnd = 1 / xauRate;
+                            if (body.isSuccess() && body.getRates() != null && body.getRates().containsKey("XAU")) {
+                                double xauRate = body.getRates().get("XAU");
+                                double goldToVnd = 1 / xauRate;
+                                callback.onSuccess(goldToVnd);
+                                return;
+                            }
 
-                    callback.onSuccess(goldToVnd);
-                    return;
-                  }
-                }
-                callback.onError(new Exception("Invalid response"));
-              }
+                            if (body.getError() != null) {
+                                callback.onError(new Exception(
+                                        "API " + body.getError().getCode() + ": " + body.getError().getInfo()
+                                ));
+                                return;
+                            }
+                        }
 
-              @Override
-              public void onFailure(@NonNull Call<MetalPriceResponse> call,
-                                    @NonNull Throwable t) {
-                callback.onError(t);
-              }
-            });
-  }
+                        callback.onError(new Exception("Invalid response"));
+                    }
+
+                    @Override
+                    public void onFailure(@NonNull Call<MetalPriceResponse> call,
+                                          @NonNull Throwable t) {
+                        callback.onError(t);
+                    }
+                });
+    }
 
   // =============================
   // API: Historical data
   // =============================
 
-  public void fetchHistorical(String apiKey,
-                              String startDate,
-                              String endDate,
-                              HistoricalCallback callback) {
+    public void fetchHistorical(String apiKey,
+                                String startDate,
+                                String endDate,
+                                HistoricalCallback callback) {
 
-    apiService.getTimeframePrices(apiKey, startDate, endDate, "VND", "XAU")
-            .enqueue(new Callback<TimeframeResponse>() {
-              @Override
-              public void onResponse(Call<TimeframeResponse> call,
-                                     Response<TimeframeResponse> response) {
+        apiService.getTimeframePrices(apiKey, startDate, endDate, "VND", "XAU")
+                .enqueue(new Callback<TimeframeResponse>() {
+                    @Override
+                    public void onResponse(Call<TimeframeResponse> call,
+                                           Response<TimeframeResponse> response) {
+                        try {
+                            if (response.body() != null) {
+                                TimeframeResponse body = response.body();
 
-                if (response.isSuccessful() && response.body() != null) {
-                  Map<String, Map<String, Double>> rates = response.body().getRates();
+                                if (body.isSuccess() && body.getRates() != null && !body.getRates().isEmpty()) {
+                                    callback.onSuccess(body.getRates());
+                                    return;
+                                }
 
-                  if (rates != null) {
-                    callback.onSuccess(rates);
-                    return;
-                  }
-                }
-                callback.onError(new Exception("Invalid response"));
-              }
+                                if (body.getError() != null) {
+                                    callback.onError(new Exception(
+                                            "API " + body.getError().getCode() + ": " + body.getError().getInfo()
+                                    ));
+                                    return;
+                                }
+                            }
 
-              @Override
-              public void onFailure(Call<TimeframeResponse> call, Throwable t) {
-                callback.onError(t);
-              }
-            });
-  }
+                            String rawError = "";
+                            if (response.errorBody() != null) {
+                                rawError = response.errorBody().string();
+                            }
+
+                            callback.onError(new Exception("HTTP " + response.code() + " | " + rawError));
+                        } catch (Exception e) {
+                            callback.onError(e);
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(Call<TimeframeResponse> call, Throwable t) {
+                        callback.onError(t);
+                    }
+                });
+    }
 }

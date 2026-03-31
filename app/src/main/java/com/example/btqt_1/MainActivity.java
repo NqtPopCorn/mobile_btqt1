@@ -1,5 +1,6 @@
 package com.example.btqt_1;
 
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.text.Editable;
@@ -13,15 +14,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
-
-import java.text.DecimalFormat;
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.Locale;
-import java.util.Map;
-import java.util.TreeMap;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.btqt_1.model.MetalPriceApiModel;
 import com.github.mikephil.charting.charts.LineChart;
@@ -32,25 +26,42 @@ import com.github.mikephil.charting.data.LineData;
 import com.github.mikephil.charting.data.LineDataSet;
 import com.github.mikephil.charting.formatter.ValueFormatter;
 
+import java.text.DecimalFormat;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
 public class MainActivity extends AppCompatActivity {
+
+    private static final String API_KEY = "e7c5d564cab8b6c28408b0910fd6de51";
+
+    // SharedPreferences để đảm bảo mỗi ngày chỉ sync 1 lần
+    private static final String PREFS_NAME = "gold_tracker_prefs";
+    private static final String KEY_LAST_SYNC_DATE = "last_sync_date";
+
+    // Giá seed mặc định nếu lần đầu chạy mà chưa có mạng
+    private static final double DEFAULT_SEED_BASE_PRICE = 95_000_000d;
 
     private TextView tvCurrentPrice, tvResultVnd;
     private EditText edtGoldAmount;
     private Spinner spinnerType, spinnerUnit;
+    private RecyclerView rvDashboard;
+    private LineChart lineChart;
 
-    // Tỷ giá gốc từ API (Vàng Thế Giới)
+    private GoldPriceAdapter goldPriceAdapter;
+    private final ArrayList<GoldPriceItem> dashboardList = new ArrayList<>();
+    private final ArrayList<String> xAxisDates = new ArrayList<>();
+
     private double baseGoldToVndRate = 0.0;
-
-    // Các lựa chọn hiện tại
-    //  private String selectedCurrency = "VND";
     private String selectedType = "Vàng 24K";
     private String selectedUnit = "Ounce";
-    private DecimalFormat formatVnd = new DecimalFormat("#,###");
-    private LineChart lineChart;
-    private TreeMap<String, Map<String, Double>> historicalData = new TreeMap<>();
-    private ArrayList<String> xAxisDates = new ArrayList<>();
-    private final String API_KEY  = "91f5c2ff0862934e4c203e3b277c8f6f";
+
+    private final DecimalFormat formatVnd = new DecimalFormat("#,###");
+
     private MetalPriceApiModel apiModel;
+    private GoldHistoryDbHelper dbHelper;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,19 +71,28 @@ public class MainActivity extends AppCompatActivity {
         tvCurrentPrice = findViewById(R.id.tvCurrentPrice);
         edtGoldAmount = findViewById(R.id.edtGoldAmount);
         tvResultVnd = findViewById(R.id.tvResultVnd);
-
         spinnerType = findViewById(R.id.spinnerType);
         spinnerUnit = findViewById(R.id.spinnerUnit);
         lineChart = findViewById(R.id.lineChart);
+        rvDashboard = findViewById(R.id.rvDashboard);
 
         apiModel = new MetalPriceApiModel();
+        dbHelper = new GoldHistoryDbHelper(this);
 
         setupSpinners();
         setupChartUI();
+        setupDashboardRecycler();
         setupInputListener();
 
-        fetchLatestGoldPrice();
-        fetchHistoricalData();
+        // 1) Seed nếu DB đang rỗng
+        prepareLocalHistory();
+
+        // 2) Dùng dữ liệu local để hiển thị ngay
+        applyLatestLocalPriceToUi();
+        loadChartFromLocal();
+
+        // 3) Chỉ sync API latest nếu hôm nay chưa sync
+        syncLatestPriceIfNeeded();
     }
 
     private void setupInputListener() {
@@ -120,6 +140,7 @@ public class MainActivity extends AppCompatActivity {
         lineChart.setTouchEnabled(true);
         lineChart.setDragEnabled(true);
         lineChart.setScaleEnabled(true);
+        lineChart.setNoDataText("Chưa có dữ liệu biểu đồ");
 
         XAxis xAxis = lineChart.getXAxis();
         xAxis.setPosition(XAxis.XAxisPosition.BOTTOM);
@@ -129,13 +150,100 @@ public class MainActivity extends AppCompatActivity {
         lineChart.getAxisRight().setEnabled(false);
     }
 
+    private void setupDashboardRecycler() {
+        rvDashboard.setLayoutManager(new LinearLayoutManager(this));
+        rvDashboard.setNestedScrollingEnabled(false);
+        goldPriceAdapter = new GoldPriceAdapter(dashboardList);
+        rvDashboard.setAdapter(goldPriceAdapter);
+    }
+
+    private void prepareLocalHistory() {
+        dbHelper.seedSampleDataIfEmpty(DEFAULT_SEED_BASE_PRICE);
+    }
+
+    private void syncLatestPriceIfNeeded() {
+        String today = getTodayString();
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String lastSyncDate = prefs.getString(KEY_LAST_SYNC_DATE, "");
+
+        // Nếu hôm nay đã sync rồi thì không gọi API nữa
+        if (today.equals(lastSyncDate)) {
+            return;
+        }
+
+        apiModel.fetchLatestGoldPrice(API_KEY, new MetalPriceApiModel.LatestPriceCallback() {
+            @Override
+            public void onSuccess(double goldToVnd) {
+                baseGoldToVndRate = goldToVnd;
+
+                // Upsert giá hôm nay vào DB
+                dbHelper.upsertDailyPrice(today, goldToVnd, "api");
+
+                // Đánh dấu đã sync hôm nay
+                prefs.edit().putString(KEY_LAST_SYNC_DATE, today).apply();
+
+                // Refresh UI từ local DB
+                applyLatestLocalPriceToUi();
+                loadChartFromLocal();
+            }
+
+            @Override
+            public void onError(Throwable t) {
+                // Không crash, vẫn dùng local data
+                Toast.makeText(
+                        MainActivity.this,
+                        "Không lấy được giá mới, đang dùng dữ liệu cục bộ",
+                        Toast.LENGTH_SHORT
+                ).show();
+
+                applyLatestLocalPriceToUi();
+                loadChartFromLocal();
+            }
+        });
+    }
+
+    private void applyLatestLocalPriceToUi() {
+        GoldHistoryItem latestItem = dbHelper.getLatestRecord();
+        if (latestItem == null) return;
+
+        baseGoldToVndRate = latestItem.getBasePriceVndPerOunce();
+
+        updateCurrentPriceUI();
+        onInputChange(edtGoldAmount.getText().toString());
+        updateDashboard();
+    }
+
+    private void updateDashboard() {
+        if (baseGoldToVndRate == 0) return;
+
+        dashboardList.clear();
+
+        double unitPrice = baseGoldToVndRate * getUnitToOunceMultiplier();
+
+        addDashboardItem("Vàng 24K", unitPrice, 1.00, 0.995);
+        addDashboardItem("Vàng 18K", unitPrice, 0.75, 0.992);
+        addDashboardItem("Vàng nhẫn", unitPrice, 1.01, 0.996);
+        addDashboardItem("PNJ", unitPrice, 1.03, 0.994);
+        addDashboardItem("SJC", unitPrice, 1.08, 0.993);
+
+        goldPriceAdapter.notifyDataSetChanged();
+    }
+
+    private void addDashboardItem(String name, double basePrice, double typeFactor, double buyFactor) {
+        double sell = basePrice * typeFactor;
+        double buy = sell * buyFactor;
+
+        dashboardList.add(new GoldPriceItem(name, buy, sell, selectedUnit));
+    }
+
     private void onSelectionChange() {
         selectedType = spinnerType.getSelectedItem().toString();
         selectedUnit = spinnerUnit.getSelectedItem().toString();
 
         updateCurrentPriceUI();
         onInputChange(edtGoldAmount.getText().toString());
-        updateChart();
+        updateDashboard();
+        loadChartFromLocal();
     }
 
     private double getTypeMultiplier() {
@@ -174,48 +282,57 @@ public class MainActivity extends AppCompatActivity {
         if (baseGoldToVndRate == 0) return;
 
         double pricePerUnitVnd = baseGoldToVndRate
-            * getUnitToOunceMultiplier()
-            * getTypeMultiplier();
+                * getUnitToOunceMultiplier()
+                * getTypeMultiplier();
 
         tvCurrentPrice.setText(
-            "Giá (" + selectedType + "): "
-                    + formatVnd.format(pricePerUnitVnd)
-                    + " VND/" + selectedUnit
+                "Giá (" + selectedType + "): "
+                        + formatVnd.format(pricePerUnitVnd)
+                        + " VND/" + selectedUnit
         );
     }
 
-    private void updateChart() {
-        if (historicalData.isEmpty()) return;
+    private void loadChartFromLocal() {
+        List<GoldHistoryItem> historyList = dbHelper.getLatest7DaysAsc();
+
+        if (historyList == null || historyList.isEmpty()) {
+            lineChart.clear();
+            lineChart.invalidate();
+            return;
+        }
 
         ArrayList<Entry> entries = new ArrayList<>();
         xAxisDates.clear();
 
-        int index = 0;
+        SimpleDateFormat sdfInput = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        SimpleDateFormat sdfOutput = new SimpleDateFormat("dd/MM", Locale.US);
 
-        SimpleDateFormat sdfInput = new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA);
-        SimpleDateFormat sdfOutput = new SimpleDateFormat("dd/MM", Locale.CHINA);
+        for (int i = 0; i < historyList.size(); i++) {
+            GoldHistoryItem item = historyList.get(i);
 
-        for (Map.Entry<String, Map<String, Double>> dayEntry : historicalData.entrySet()) {
-            String dateStr = dayEntry.getKey();
-            Map<String, Double> rates = dayEntry.getValue();
+            double finalPrice = item.getBasePriceVndPerOunce()
+                    * getUnitToOunceMultiplier()
+                    * getTypeMultiplier();
+
+            entries.add(new Entry(i, (float) finalPrice));
 
             try {
-                Date date = sdfInput.parse(dateStr);
+                Date date = sdfInput.parse(item.getDate());
                 xAxisDates.add(sdfOutput.format(date));
             } catch (Exception e) {
-                xAxisDates.add(dateStr);
-            }
-            if (rates.containsKey("XAU")) {
-                double xauRate = rates.get("XAU");
-                double priceVnd = 1 / xauRate;
-                double finalPrice = priceVnd * getUnitToOunceMultiplier() * getTypeMultiplier();
-
-                entries.add(new Entry(index, (float) finalPrice));
-                index++;
+                xAxisDates.add(item.getDate());
             }
         }
 
+        if (entries.isEmpty()) {
+            lineChart.clear();
+            lineChart.invalidate();
+            return;
+        }
+
         XAxis xAxis = lineChart.getXAxis();
+        xAxis.setGranularity(1f);
+        xAxis.setLabelCount(xAxisDates.size(), true);
         xAxis.setValueFormatter(new ValueFormatter() {
             @Override
             public String getFormattedValue(float value) {
@@ -224,7 +341,10 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        LineDataSet dataSet = new LineDataSet(entries, "Lịch sử giá " + selectedType + " (VND/" + selectedUnit + ")");
+        LineDataSet dataSet = new LineDataSet(
+                entries,
+                "Lịch sử giá " + selectedType + " (VND/" + selectedUnit + ")"
+        );
         dataSet.setColor(Color.parseColor("#6A529D"));
         dataSet.setCircleColor(Color.parseColor("#FFB300"));
         dataSet.setLineWidth(2f);
@@ -233,59 +353,31 @@ public class MainActivity extends AppCompatActivity {
         dataSet.setMode(LineDataSet.Mode.CUBIC_BEZIER);
 
         lineChart.setData(new LineData(dataSet));
-        lineChart.getDescription().setText("Giá 7 ngày qua (" + selectedType + ")");
+        lineChart.getDescription().setText("Giá 7 ngày gần nhất (" + selectedType + ")");
         lineChart.animateX(800);
         lineChart.invalidate();
     }
-    private void fetchHistoricalData() {
-        SimpleDateFormat sdfApi = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
-        Calendar calendar = Calendar.getInstance();
-
-        String endDate = sdfApi.format(calendar.getTime());
-        calendar.add(Calendar.DAY_OF_YEAR, -6);
-        String startDate = sdfApi.format(calendar.getTime());
-
-        apiModel.fetchHistorical(API_KEY, startDate, endDate,
-            new MetalPriceApiModel.HistoricalCallback() {
-                @Override
-                public void onSuccess(Map<String, Map<String, Double>> data) {
-                    historicalData.clear();
-                    historicalData.putAll(data);
-                    updateChart();
-                }
-
-                @Override
-                public void onError(Throwable t) {
-                    Toast.makeText(MainActivity.this,
-                            "Lỗi tải dữ liệu biểu đồ",
-                            Toast.LENGTH_SHORT).show();
-                }
-            });
-    }
-
-    private void fetchLatestGoldPrice() {
-        apiModel.fetchLatestGoldPrice(API_KEY, new MetalPriceApiModel.LatestPriceCallback() {
-            @Override
-            public void onSuccess(double goldToVnd) {
-                baseGoldToVndRate = goldToVnd;
-
-                updateCurrentPriceUI();
-                onInputChange(edtGoldAmount.getText().toString());
-            }
-
-            @Override
-            public void onError(Throwable t) {
-                Toast.makeText(MainActivity.this, "Lỗi mạng!", Toast.LENGTH_SHORT).show();
-            }
-        });
-    }
 
     private double getUnitToOunceMultiplier() {
-        // gia tri it thay doi -> khong can fetch
         switch (selectedUnit) {
-            case "Lượng (Cây)": return 1.20565; // 1 Lượng = 1.20565 Ounce
-            case "Gram": return 1.0 / 31.1035;  // 1 Ounce = 31.1035 Gram
-            default: return 1.0; // Ounce
+            case "Lượng (Cây)":
+                return 1.20565;
+            case "Gram":
+                return 1.0 / 31.1035;
+            default:
+                return 1.0; // Ounce
+        }
+    }
+
+    private String getTodayString() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (dbHelper != null) {
+            dbHelper.close();
         }
     }
 }

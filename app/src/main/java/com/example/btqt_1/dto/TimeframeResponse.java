@@ -5,18 +5,24 @@ import java.util.Map;
 
 public class TimeframeResponse {
 
-  @SerializedName("success")
-  private boolean success;
+    @SerializedName("success")
+    private boolean success;
 
-  // Map chứa Ngày (String) -> Map chứa (Loại tiền -> Tỷ giá)
-  @SerializedName("rates")
-  private Map<String, Map<String, Double>> rates;
+    @SerializedName("rates")
+    private Map<String, Map<String, Double>> rates;
 
-  public boolean isSuccess() {
-    return success;
-  }
+    @SerializedName("error")
+    private ApiError error;
 
-  public Map<String, Map<String, Double>> getRates() {
-    return rates;
-  }
+    public boolean isSuccess() {
+        return success;
+    }
+
+    public Map<String, Map<String, Double>> getRates() {
+        return rates;
+    }
+
+    public ApiError getError() {
+        return error;
+    }
 }

@@ -1,36 +1,42 @@
 package com.example.btqt_1.dto;
+
 import com.google.gson.annotations.SerializedName;
 import java.util.Map;
 
 public class MetalPriceResponse {
 
-  @SerializedName("success")
-  private boolean success;
+    @SerializedName("success")
+    private boolean success;
 
-  @SerializedName("timestamp")
-  private long timestamp;
+    @SerializedName("timestamp")
+    private long timestamp;
 
-  @SerializedName("base")
-  private String base;
+    @SerializedName("base")
+    private String base;
 
-  // Sử dụng Map để lấy linh hoạt các loại tiền tệ/vàng (VD: XAU, VND, EUR)
-  @SerializedName("rates")
-  private Map<String, Double> rates;
+    @SerializedName("rates")
+    private Map<String, Double> rates;
 
-  // --- Getters ---
-  public boolean isSuccess() {
-    return success;
-  }
+    @SerializedName("error")
+    private ApiError error;
 
-  public long getTimestamp() {
-    return timestamp;
-  }
+    public boolean isSuccess() {
+        return success;
+    }
 
-  public String getBase() {
-    return base;
-  }
+    public long getTimestamp() {
+        return timestamp;
+    }
 
-  public Map<String, Double> getRates() {
-    return rates;
-  }
+    public String getBase() {
+        return base;
+    }
+
+    public Map<String, Double> getRates() {
+        return rates;
+    }
+
+    public ApiError getError() {
+        return error;
+    }
 }
